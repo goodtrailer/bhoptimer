@@ -5,6 +5,7 @@ This fork has HUD changes made for a private custom HUD. The private HUD is base
 Changes made:
 * shavit-hud: Added `Shavit_OnDrawCenterHUD` (which corresponds to `Shavit_PreOnDrawCenterHUD`)
 * shavit-hud: Added `Shavit_OnDrawKeysHUD` (which corresponds to `Shavit_PreOnDrawKeysHUD`)
+* shavit-hud: Simplified replay timer HUD (removed sr time and percentage)
 * shavit-hudextras: Simplified the center HUD text to make it cleaner and faster to read
 * shavit-hudextras: Made the top left HUD lowercase
 * shavit-hudextras: Moved key overlay to bottom of screen, if DynamicChannels is installed
