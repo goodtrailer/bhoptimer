@@ -401,7 +401,7 @@ stock void FormatSeconds(float time, char[] newtime, int newtimesize, bool preci
 	}
 	else
 	{
-		FormatEx(sSeconds, 8, precise? "%.3f":"%.1f", fSeconds);
+		FormatEx(sSeconds, 8, precise? "%.2f":"%.1f", fSeconds);
 	}
 
 	if (!full_hms && fTempTime < 60.0)

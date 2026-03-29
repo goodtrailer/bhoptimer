@@ -1287,10 +1287,10 @@ int AddHUDToBuffer_Source2013(int client, huddata_t data, char[] buffer, int max
 			if((gI_HUD2Settings[client] & HUD2_TIME) == 0)
 			{
 				char sTime[32];
-				FormatSeconds(data.fTime, sTime, 32, false);
+				FormatSeconds(data.fTime, sTime, 32);
 
 				char sWR[32];
-				FormatSeconds(data.fWR, sWR, 32, false);
+				FormatSeconds(data.fWR, sWR, 32);
 
 				FormatEx(sLine, 128, "%s", sTime);
 				AddHUDLine(buffer, maxlen, sLine, iLines);
@@ -1348,14 +1348,14 @@ int AddHUDToBuffer_Source2013(int client, huddata_t data, char[] buffer, int max
 		if((gI_HUD2Settings[client] & HUD2_TIME) == 0)
 		{
 			char sTime[32];
-			FormatSeconds(data.fTime, sTime, 32, false);
+			FormatSeconds(data.fTime, sTime, 32);
 
 			char sTimeDiff[32];
 
 			if ((gI_HUD2Settings[client] & HUD2_TIMEDIFFERENCE) == 0 && data.fClosestReplayTime != -1.0)
 			{
 				float fDifference = data.fTime - data.fClosestReplayTime;
-				FormatSeconds(fDifference, sTimeDiff, 32, false, FloatAbs(fDifference) >= 60.0);
+				FormatSeconds(fDifference, sTimeDiff, 32, true, FloatAbs(fDifference) >= 60.0);
 				Format(sTimeDiff, 32, " (%s%s)", (fDifference >= 0.0)? "+":"", sTimeDiff);
 			}
 
@@ -1492,10 +1492,10 @@ int AddHUDToBuffer_CSGO(int client, huddata_t data, char[] buffer, int maxlen)
 			if((gI_HUD2Settings[client] & HUD2_TIME) == 0)
 			{
 				char sTime[32];
-				FormatSeconds(data.fTime, sTime, 32, false);
+				FormatSeconds(data.fTime, sTime, 32);
 
 				char sWR[32];
-				FormatSeconds(data.fWR, sWR, 32, false);
+				FormatSeconds(data.fWR, sWR, 32);
 
 				FormatEx(sLine, 128, "%s / %s (%.1f％)", sTime, sWR, ((data.fTime / data.fWR) * 100));
 				AddHUDLine(buffer, maxlen, sLine, iLines);
@@ -1591,14 +1591,14 @@ int AddHUDToBuffer_CSGO(int client, huddata_t data, char[] buffer, int maxlen)
 			}
 
 			char sTime[32];
-			FormatSeconds(data.fTime, sTime, 32, false);
+			FormatSeconds(data.fTime, sTime, 32);
 
 			char sTimeDiff[32];
 
 			if ((gI_HUD2Settings[client] & HUD2_TIMEDIFFERENCE) == 0 && data.fClosestReplayTime != -1.0)
 			{
 				float fDifference = data.fTime - data.fClosestReplayTime;
-				FormatSeconds(fDifference, sTimeDiff, 32, false, FloatAbs(fDifference) >= 60.0);
+				FormatSeconds(fDifference, sTimeDiff, 32, true, FloatAbs(fDifference) >= 60.0);
 				Format(sTimeDiff, 32, " (%s%s)", (fDifference >= 0.0)? "+":"", sTimeDiff);
 			}
 
