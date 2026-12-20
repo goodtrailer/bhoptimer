@@ -91,10 +91,12 @@ float gV_WallSnap[MAXPLAYERS+1][3];
 bool gB_Button[MAXPLAYERS+1];
 
 float gF_Modifier[MAXPLAYERS+1];
+bool gB_InAdjustMenu[MAXPLAYERS+1];
 int gI_AdjustAxis[MAXPLAYERS+1];
 int gI_GridSnap[MAXPLAYERS+1];
 bool gB_SnapToWall[MAXPLAYERS+1];
 bool gB_CursorTracing[MAXPLAYERS+1];
+bool gB_IgnoreTriggers[MAXPLAYERS+1];
 
 int gI_LatestTeleportTick[MAXPLAYERS+1];
 
@@ -407,6 +409,16 @@ public void OnPluginStart()
 				{
 					OnClientCookiesCached(i);
 				}
+			}
+		}
+
+		for (int entity = MaxClients+1, last = GetMaxEntities(); entity <= last; ++entity)
+		{
+			if (IsValidEntity(entity))
+			{
+				char classname[64];
+				GetEntityClassname(entity, classname, sizeof(classname));
+				OnEntityCreated(entity, classname);
 			}
 		}
 	}
@@ -1411,6 +1423,30 @@ public void OnClientPutInServer(int client)
 	}
 }
 
+public void OnEntityCreated(int entity, const char[] classname)
+{
+	// trigger_once | trigger_multiple.. etc
+	if (StrContains(classname, "trigger_") != -1 || StrContains(classname, "player_speedmod") != -1)
+	{
+		SDKHook(entity, SDKHook_StartTouch, Hook_IgnoreTriggersWhileZoning);
+		SDKHook(entity, SDKHook_EndTouch, Hook_IgnoreTriggersWhileZoning);
+		SDKHook(entity, SDKHook_Touch, Hook_IgnoreTriggersWhileZoning);
+	}
+}
+
+Action Hook_IgnoreTriggersWhileZoning(int entity, int other)
+{
+	if (1 <= other <= MaxClients && gI_MapStep[other] > 0 && gB_IgnoreTriggers[other])
+	{
+		if (Shavit_GetTimerStatus(other) != Timer_Running)
+		{
+			return Plugin_Handled;
+		}
+	}
+
+	return Plugin_Continue;
+}
+
 public void OnEntityDestroyed(int entity)
 {
 	if (entity > MaxClients && entity < 2048 && gI_EntityZone[entity] > -1)
@@ -1760,10 +1796,12 @@ public void OnClientConnected(int client)
 	Reset(client);
 
 	gF_Modifier[client] = 16.0;
+	gB_InAdjustMenu[client] = false;
 	gI_AdjustAxis[client] = 0;
 	gI_GridSnap[client] = 16;
 	gB_SnapToWall[client] = false;
 	gB_CursorTracing[client] = true;
+	gB_IgnoreTriggers[client] = true;
 	gB_DrawAllZones[client] = false;
 }
 
@@ -3827,6 +3865,7 @@ void Reset(int client)
 	cache.iDatabaseID = -1;
 	gA_EditCache[client] = cache;
 	gI_MapStep[client] = 0;
+	gB_InAdjustMenu[client] = false;
 	gI_HookListPos[client] = -1;
 	delete gH_StupidTimer[client];
 	gB_WaitingForChatInput[client] = false;
@@ -3879,7 +3918,10 @@ void ShowPanel(int client, int step)
 	FormatEx(sDisplay, 64, "%T", "CursorZone", client, (gB_CursorTracing[client])? "ZoneSetYes":"ZoneSetNo", client);
 	pPanel.DrawItem(sDisplay);
 
-	pPanel.Send(client, ZoneCreation_Handler, 600);
+	FormatEx(sDisplay, sizeof(sDisplay), "%T", "ZoningIgnoreTriggers", client, (gB_IgnoreTriggers[client])? "ZoneSetYes":"ZoneSetNo", client);
+	pPanel.DrawItem(sDisplay);
+
+	pPanel.Send(client, ZoneCreation_Handler, MENU_TIME_FOREVER);
 
 	delete pPanel;
 }
@@ -3940,6 +3982,11 @@ public int ZoneCreation_Handler(Menu menu, MenuAction action, int param1, int pa
 				{
 					gB_SnapToWall[param1] = false;
 				}
+			}
+
+			case 6:
+			{
+				gB_IgnoreTriggers[param1] = !gB_IgnoreTriggers[param1];
 			}
 		}
 
@@ -4121,8 +4168,13 @@ bool InStartOrEndZone(float point1[3], float point2[3], int track, int type)
 	return false;
 }
 
-public Action Shavit_OnUserCmdPre(int client, int &buttons, int &impulse, float vel[3], float angles[3], TimerStatus status, int track, int style)
+public void OnPlayerRunCmdPre(int client, int buttons, int impulse, const float vel[3], const float angles[3], int weapon, int subtype, int cmdnum, int tickcount, int seed, const int mouse[2])
 {
+	if (IsFakeClient(client) || !IsPlayerAlive(client))
+	{
+		return;
+	}
+
 	if(gI_MapStep[client] > 0 && gI_MapStep[client] != 3)
 	{
 		int button = (gEV_Type == Engine_TF2)? IN_ATTACK2:IN_USE;
@@ -4178,7 +4230,10 @@ public Action Shavit_OnUserCmdPre(int client, int &buttons, int &impulse, float 
 
 		gB_Button[client] = (buttons & button) > 0;
 	}
+}
 
+public Action Shavit_OnUserCmdPre(int client, int &buttons, int &impulse, float vel[3], float angles[3], TimerStatus status, int track, int style)
+{
 	if(InsideZone(client, Zone_Slide, (gCV_EnforceTracks.BoolValue)? track:-1) && GetEntPropEnt(client, Prop_Send, "m_hGroundEntity") == -1)
 	{
 		// trace down, see if there's 8 distance or less to ground
@@ -4338,6 +4393,9 @@ void UpdateTeleportZone(int client)
 
 void CreateEditMenu(int client, bool autostage=false)
 {
+	gB_InAdjustMenu[client] = false;
+	gB_WaitingForChatInput[client] = false;
+
 	bool hookmenu = gI_HookListPos[client] != -1;
 
 	char sTrack[32], sType[32];
@@ -4471,6 +4529,7 @@ void CreateEditMenu(int client, bool autostage=false)
 
 void CreateAdjustMenu(int client, int page)
 {
+	gB_InAdjustMenu[client] = true;
 	Menu hMenu = new Menu(ZoneAdjuster_Handler);
 	char sMenuItem[64];
 	hMenu.SetTitle("%T\n ", "ZoneAdjustPosition", client);
@@ -4825,7 +4884,7 @@ public Action Timer_Draw(Handle Timer, any data)
 
 		int colors[4];
 		GetZoneColors(colors, type, track, 125);
-		DrawZone(points, colors, 0.1, gA_ZoneSettings[type][track].fWidth, false, origin, gI_BeamSpriteIgnoreZ, gA_ZoneSettings[type][track].iHalo, track, type, gA_ZoneSettings[type][track].iSpeed, false, 0, gI_AdjustAxis[client]);
+		DrawZone(points, colors, 0.1, gA_ZoneSettings[type][track].fWidth, false, origin, gI_BeamSpriteIgnoreZ, gA_ZoneSettings[type][track].iHalo, track, type, gA_ZoneSettings[type][track].iSpeed, false, 0, gB_InAdjustMenu[client] ? gI_AdjustAxis[client] : -1);
 
 		if (gA_EditCache[client].iType == Zone_Teleport && !EmptyVector(gA_EditCache[client].fDestination))
 		{
@@ -5347,7 +5406,7 @@ public void StartTouchPost(int entity, int other)
 
 		case Zone_Slay:
 		{
-			if (status != Timer_Stopped)
+			if (status == Timer_Running)
 			{
 				Shavit_StopTimer(other);
 				ACTUALLY_ForcePlayerSuicide(other);
@@ -5357,7 +5416,7 @@ public void StartTouchPost(int entity, int other)
 
 		case Zone_Stop:
 		{
-			if(status != Timer_Stopped)
+			if(status == Timer_Running)
 			{
 				Shavit_StopTimer(other);
 				Shavit_PrintToChat(other, "%T", "ZoneStopEnter", other, gS_ChatStrings.sWarning, gS_ChatStrings.sVariable2, gS_ChatStrings.sWarning);
@@ -5565,7 +5624,7 @@ public void TouchPost(int entity, int other)
 		{
 			TimerStatus status = Shavit_GetTimerStatus(other);
 
-			if (status != Timer_Stopped)
+			if (status == Timer_Running)
 			{
 				Shavit_StopTimer(other);
 				ACTUALLY_ForcePlayerSuicide(other);
@@ -5574,7 +5633,7 @@ public void TouchPost(int entity, int other)
 		}
 		case Zone_Stop:
 		{
-			if(Shavit_GetTimerStatus(other) != Timer_Stopped)
+			if(Shavit_GetTimerStatus(other) == Timer_Running)
 			{
 				Shavit_StopTimer(other);
 				Shavit_PrintToChat(other, "%T", "ZoneStopEnter", other, gS_ChatStrings.sWarning, gS_ChatStrings.sVariable2, gS_ChatStrings.sWarning);

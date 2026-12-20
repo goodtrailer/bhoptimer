@@ -61,6 +61,7 @@ char gS_RadioCommands[][] = { "coverme", "takepoint", "holdpos", "regroup", "fol
 	"getinpos", "stormfront", "report", "roger", "enemyspot", "needbackup", "sectorclear", "inposition", "reportingin",
 	"getout", "negative", "enemydown", "compliment", "thanks", "cheer", "go_a", "go_b", "sorry", "needrop", "playerradio", "playerchatwheel", "player_ping", "chatwheel_ping" };
 
+float gF_LastJointeam[MAXPLAYERS+1];
 bool gB_Hide[MAXPLAYERS+1];
 bool gB_AutoRestart[MAXPLAYERS+1];
 bool gB_Late = false;
@@ -486,7 +487,7 @@ public void Shavit_OnStyleChanged(int client, int oldstyle, int newstyle, int tr
 void LoadMapFixes()
 {
 	char sPath[PLATFORM_MAX_PATH];
-	BuildPath(Path_SM, sPath, PLATFORM_MAX_PATH, "configs/shavit-mapfixes.cfg");
+	BuildPath(Path_SM, sPath, PLATFORM_MAX_PATH, "gamedata/shavit-mapfixes.cfg");
 
 	KeyValues kv = new KeyValues("shavit-mapfixes");
 
@@ -906,6 +907,17 @@ public Action Command_Jointeam(int client, const char[] command, int args)
 	if (iTeam < 1 || iTeam > 3)
 	{
 		iTeam = GetRandomInt(2, 3);
+	}
+
+	// Prevent `jointeam` from being too spammable.
+	if (iTeam != 1)
+	{
+		float now = GetEngineTime();
+		if (now - gF_LastJointeam[client] < 0.35)
+		{
+			return Plugin_Stop;
+		}
+		gF_LastJointeam[client] = now;
 	}
 
 	CleanSwitchTeam(client, iTeam);
@@ -1497,6 +1509,8 @@ public void OnClientPutInServer(int client)
 		return;
 	}
 
+	gF_LastJointeam[client] = 0.0;
+
 	if(gEV_Type == Engine_TF2)
 	{
 		SDKHook(client, SDKHook_PreThinkPost, TF2_OnPreThink);
@@ -1929,7 +1943,16 @@ bool Teleport(int client, int targetserial)
 	float vecPosition[3];
 	GetClientAbsOrigin(iTarget, vecPosition);
 
-	Shavit_StopTimer(client);
+	if(Shavit_GetTimerStatus(client) == Timer_Running || !gCV_PauseMovement.BoolValue)
+	{
+		if(ShouldDisplayStopWarning(client))
+	 	{
+	 		gI_LastStopInfo[client] = targetserial;
+	 		OpenStopWarningMenu(client, DoTeleport);
+	 		return true;
+	 	}
+		Shavit_StopTimer(client);
+	}
 
 	TeleportEntity(client, vecPosition, NULL_VECTOR, NULL_VECTOR);
 
@@ -2038,6 +2061,12 @@ void DoStyleChange(int client)
 void DoStopTimer(int client)
 {
 	Shavit_StopTimer(client);
+}
+
+void DoTeleport(int client)
+{
+	Shavit_StopTimer(client);
+	Teleport(client, gI_LastStopInfo[client]);
 }
 
 void OpenStopWarningMenu(int client, StopTimerCallback after)
@@ -2439,7 +2468,7 @@ public void Shavit_OnRestart(int client, int track)
 	{
 		SetEntPropFloat(client, Prop_Send, "m_flStamina", 0.0);
 
-		if (gCV_RestartWithFullHP.BoolValue)
+		if (gCV_RestartWithFullHP.BoolValue && GetClientHealth(client) <= 100)
 		{
 			SetEntityHealth(client, 100);
 			SetEntProp(client, Prop_Send, "m_ArmorValue", 100);
